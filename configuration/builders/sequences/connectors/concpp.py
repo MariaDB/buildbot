@@ -953,7 +953,8 @@ def abi(config: DockerConfig, jobs: int, old_path: str, new_path: str):
         )
     )
 
-    # MACPP_VERSION "1.01.0007" -> 1.1.7; release tags are plain versions (1.1.9).
+    # MACPP_VERSION "1.01.0007" -> 1.1.7; release tags are versions (1.1.9), with an
+    # optional -rN suffix (1.1.9-r1) for a release plus extra tests.
     # Prints nothing when there is no GA release to compare with.
     sequence.add_step(
         InContainer(
@@ -971,15 +972,18 @@ def abi(config: DockerConfig, jobs: int, old_path: str, new_path: str):
     version="${{series}}.$((10#${{patch}}))"
     base="$(git {git_auth_args()} ls-remote --tags --refs origin \
       | sed 's#.*refs/tags/##' \
-      | grep -E "^${{series//./\\.}}\.[0-9]+$" \
+      | grep -E "^${{series//./\\.}}\.[0-9]+(-r[0-9]+)?$" \
       | sort -V \
       | tail -n 1)"
-    echo "Pushed commit: ${{version}}, last ${{series}} release: ${{base}}" >&2
     if [[ -z "${{base}}" ]]; then
+      echo "Pushed commit: ${{version}}, no ${{series}} release" >&2
       exit 0
     fi
-    newest="$(sort -V <<< "${{base}}"$'\n'"${{version}}" | tail -n 1)"
-    if [[ "${{base}}" == "${{version}}" || "${{newest}}" != "${{version}}" ]]; then
+    [[ "${{base}}" =~ ^([0-9]+\.[0-9]+\.[0-9]+) ]]
+    base_version="${{BASH_REMATCH[1]}}"
+    echo "Pushed commit: ${{version}}, last ${{series}} release: ${{base}} (${{base_version}})" >&2
+    newest="$(sort -V <<< "${{base_version}}"$'\n'"${{version}}" | tail -n 1)"
+    if [[ "${{base_version}}" == "${{version}}" || "${{newest}}" != "${{version}}" ]]; then
       exit 0
     fi
     git {git_auth_args()} fetch --depth 1 origin tag "${{base}}" >&2
