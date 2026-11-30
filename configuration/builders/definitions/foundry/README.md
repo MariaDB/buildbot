@@ -15,6 +15,7 @@ Builds each plugin of [MariaDB/foundry](https://github.com/MariaDB/foundry) (one
 **Force**, open to the MariaDB organization members listed in `FORCE_USERS` in `settings.py` (other MariaDB members can still Rebuild):
 
 - an optional Foundry commit (full SHA), else the tip of `main`;
+- optional plugins to build, comma-separated (letters and `_` only, e.g. `duckdb,disabled_functions`), else all of them;
 - per MariaDB version: the MariaDB Server mirrors (default), a ci.mariadb.org `tarbuildnum`, or skip. A version not on the mirrors yet offers only a `tarbuildnum` or skip, and defaults to skip.
 
 **Pull request**: builds only the plugins it changes (all of them if it changes `CMakeLists.txt` or `run.cmake`), against the mirrors, and saves no packages. Changes are read with `git`, as the GitHub hook doesn't record them.
