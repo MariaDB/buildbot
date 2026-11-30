@@ -123,7 +123,6 @@ def generate_bintar_sqs(
 RELEASE_BUILDERS_BY_ARCH = {"amd64": [], "aarch64": []}
 for arch in ["amd64", "aarch64"]:
     for ops, version in [
-        ("fedora", "43"),
         ("fedora", "44"),
         ("fedora", "45"),
         ("sles", "1507"),

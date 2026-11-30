@@ -27,10 +27,6 @@ jobs:
       matrix:
         include:
 
-          - image: fedora:43
-            platforms: linux/amd64, linux/arm64/v8
-            nogalera: false
-
           - image: fedora:44
             platforms: linux/amd64, linux/arm64/v8
             nogalera: True

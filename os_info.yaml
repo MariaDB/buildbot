@@ -79,14 +79,6 @@ debian-sid:
     - ppc64le
     - x86
   type: deb
-fedora-43:
-  image_tag: fedora43
-  tags:
-    - release_packages
-  arch:
-    - amd64
-    - aarch64
-  type: rpm
 fedora-44:
   image_tag: fedora44
   tags:
