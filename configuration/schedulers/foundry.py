@@ -59,7 +59,18 @@ FOUNDRY_FORCE_SCHEDULERS = [
                 ),
                 default="",
                 regex=r"^([0-9a-f]{40})?$",
-            )
+            ),
+            # Letters, _ and commas only; DiscoverFoundryPlugins checks it again.
+            util.StringParameter(
+                name="foundry_plugin_filter",
+                label=(
+                    "Foundry plugins to build, comma-separated, e.g. "
+                    "duckdb,tidesdb (empty for all)"
+                ),
+                default="",
+                required=False,
+                regex=r"^([A-Za-z_]+(,[A-Za-z_]+)*)?\Z",
+            ),
         ]
         + _server_source_parameters(),
         codebases=[

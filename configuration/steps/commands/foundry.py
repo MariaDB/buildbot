@@ -17,6 +17,7 @@ BUILT_PLUGINS_ENV = "FOUNDRY_BUILT_PLUGINS"
 # Read by DiscoverFoundryPlugins only.
 BRANCH_ENV = "FOUNDRY_BRANCH"
 BASE_BRANCH_ENV = "FOUNDRY_BASE_BRANCH"
+PLUGIN_FILTER_ENV = "FOUNDRY_PLUGIN_FILTER"
 # A package build's status directory: each stage writes a file there, one line
 # per plugin, which the dispatcher's WriteFoundryReport reads.
 STATUS_ENV = "FOUNDRY_STATUS_DIR"
@@ -121,7 +122,8 @@ class DiscoverFoundryPlugins(Command):
     # Prints the plugins to build: every top-level directory with a
     # CMakeLists.txt or, for a pull request, those it changes (all of them if
     # it changes the top-level build files). Changed files come from git, as
-    # the GitHub hook doesn't record them for pull requests. Empty output
+    # the GitHub hook doesn't record them for pull requests. A Force filter
+    # (letters, _ and commas) keeps only the plugins it names. Empty output
     # means nothing to build.
     def __init__(self, workdir: PurePath = PurePath(".")):
         super().__init__(name="Discover foundry plugins", workdir=workdir)
@@ -134,6 +136,7 @@ class DiscoverFoundryPlugins(Command):
             "-exc",
             f"""
 set -euo pipefail
+shopt -s inherit_errexit
 
 # Those of the given directories that are plugins.
 plugins_in() {{
@@ -145,26 +148,50 @@ plugins_in() {{
     echo $out
 }}
 
-case "${{{BRANCH_ENV}:-}}" in
-    refs/pull/*) ;;
-    *) plugins_in */; exit 0 ;;
-esac
+discover() {{
+    case "${{{BRANCH_ENV}:-}}" in
+        refs/pull/*) ;;
+        *) plugins_in */; return ;;
+    esac
 
-# Diff from where the PR forked off its base branch; the default branch if
-# GitHub gave none (a PR ref forced by hand). Authenticated like the clone,
-# which keeps no credentials; see git_auth.py.
-base="${{{BASE_BRANCH_ENV}:-}}"
-if [ -z "$base" ]; then
-    base=$(git {auth} remote show origin | sed -n 's/^ *HEAD branch: //p')
-fi
-git {auth} fetch --quiet origin "+refs/heads/$base:refs/foundry-base"
-changed=$(git diff --name-only "$(git merge-base refs/foundry-base HEAD)" HEAD)
+    # Diff from where the PR forked off its base branch; the default branch
+    # if GitHub gave none (a PR ref forced by hand). Authenticated like the
+    # clone, which keeps no credentials; see git_auth.py.
+    base="${{{BASE_BRANCH_ENV}:-}}"
+    if [ -z "$base" ]; then
+        base=$(git {auth} remote show origin | sed -n 's/^ *HEAD branch: //p')
+    fi
+    git {auth} fetch --quiet origin "+refs/heads/$base:refs/foundry-base"
+    changed=$(git diff --name-only "$(git merge-base refs/foundry-base HEAD)" HEAD)
 
-if echo "$changed" | grep -qxE 'CMakeLists\\.txt|run\\.cmake'; then
-    plugins_in */
-else
-    plugins_in $(echo "$changed" | cut -d/ -f1 | sort -u)
+    if echo "$changed" | grep -qxE 'CMakeLists\\.txt|run\\.cmake'; then
+        plugins_in */
+    else
+        plugins_in $(echo "$changed" | cut -d/ -f1 | sort -u)
+    fi
+}}
+
+plugins=$(discover)
+
+# Keep only the plugins the Force filter names, if any.
+filter="${{{PLUGIN_FILTER_ENV}:-}}"
+if [ -n "$filter" ]; then
+    if ! [[ $filter =~ ^[A-Za-z_]+(,[A-Za-z_]+)*$ ]]; then
+        echo "Invalid plugin filter: letters, _ and commas only" >&2
+        exit 1
+    fi
+    kept=""
+    for p in $plugins; do
+        if [[ ",$filter," == *",$p,"* ]]; then kept="$kept $p"; fi
+    done
+    for p in ${{filter//,/ }}; do
+        if [[ " $plugins " != *" $p "* ]]; then
+            echo "Not a plugin, ignored: $p" >&2
+        fi
+    done
+    plugins=$kept
 fi
+echo $plugins
 """,
         ]
 

@@ -7,6 +7,7 @@ from configuration.steps.commands.foundry import (
     BASE_BRANCH_ENV,
     BRANCH_ENV,
     BUILT_PLUGINS_ENV,
+    PLUGIN_FILTER_ENV,
     PLUGINS_ENV,
     STATUS_ENV,
 )
@@ -388,6 +389,7 @@ SERVER_BINTAR_PROP = "%(prop:server_bintar_dir)s"
 EVENT_ENV_VARS = [
     (BRANCH_ENV, "%(prop:branch)s"),
     (BASE_BRANCH_ENV, "%(prop:basename:-)s"),
+    (PLUGIN_FILTER_ENV, "%(prop:foundry_plugin_filter:-)s"),
 ]
 MARIADB_VERSION_ENV_VARS = [("MARIADB_VERSION", "%(prop:mariadb_version)s")]
 # The plugins the dispatcher asked for, then those that built.
