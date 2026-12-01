@@ -12,6 +12,7 @@ set -e
 . ./bash_lib.sh
 
 trap 'collect_logs' EXIT
+rm -f "$UPGRADE_WARNINGS"
 
 # function to be able to run the script manually (see bash_lib.sh)
 manual_run_switch "$1"
@@ -66,6 +67,9 @@ case $test_mode in
       bb_log_err "unable to retrieve package list from the Packages file"
       exit 1
     }
+    # install only the release packages that the build has too
+    release_packages=$(intersect_release_and_build \
+      "$(get_build_deb_package_names)" <<<"$release_packages") || exit 1
     package_list=$(echo "$release_packages" | grep -v spider | xargs)
     if grep -qi spider Packages; then
       bb_log_warn "due to MDEV-14622 Spider will be installed separately after the server"

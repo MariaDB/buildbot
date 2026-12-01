@@ -12,6 +12,7 @@ set -e
 . ./bash_lib.sh
 
 trap 'collect_logs' EXIT
+rm -f "$UPGRADE_WARNINGS"
 
 # function to be able to run the script manually (see bash_lib.sh)
 manual_run_switch "$1"
@@ -36,6 +37,11 @@ set -x
 
 rpm_pkg_makecache
 
+if [[ $test_mode == "all" ]]; then
+  # before the release repository takes MariaDB.repo
+  build_packages=$(get_build_rpm_package_names)
+fi
+
 rpm_setup_mariadb_mirror "$prev_major_version"
 
 # Define the list of packages to install/upgrade
@@ -46,6 +52,9 @@ case $test_mode in
       bb_log_err "unable to retrieve package list from repository"
       exit 1
     }
+    # install only the release packages that the build has too
+    package_list=$(intersect_release_and_build "$build_packages" \
+      <<<"$package_list") || exit 1
     alternative_names_package_list=$package_list
     bb_log_warn "Due to MCOL-4120 and other issues, Columnstore upgrade will be tested separately"
     ;;
