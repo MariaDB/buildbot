@@ -301,7 +301,7 @@ rpm_repoquery() {
 }
 
 # Print the packages of the latest release (the newest MariaDB-server
-# version). Older releases are left out.
+# version). Older releases and Foundry plugins are left out.
 get_release_rpm_package_names() {
   local pkgs ver release other
   # name-epoch:version-release.arch
@@ -320,7 +320,7 @@ get_release_rpm_package_names() {
     bb_log_err "MariaDB-server not found in the repository"
     return 1
   fi
-  release=$(grep -F -e ":${ver}-" -e ":${ver}_" <<<"${pkgs}" | sed -E 's/-[0-9]+:.*//' | sort -u)
+  release=$(grep -F ":${ver}-" <<<"${pkgs}" | sed -E 's/-[0-9]+:.*//' | sort -u)
   other=$(sed -nE 's/-[0-9]+:.*//p' <<<"${pkgs}" | sort -u |
     grep -vxF "${release}" | xargs)
   if [[ -n "${other}" ]]; then
@@ -330,7 +330,7 @@ get_release_rpm_package_names() {
 }
 
 # Print the packages of the latest release in a Packages file (the newest
-# mariadb-server version). Older releases are left out.
+# mariadb-server version). Older releases and Foundry plugins are left out.
 get_release_deb_package_names() {
   local file=$1
   local pkgs ver release other
@@ -343,7 +343,7 @@ get_release_deb_package_names() {
     bb_log_err "mariadb-server not found in ${file}"
     return 1
   fi
-  release=$(awk -v v="${ver}" 'index($2, v "+") == 1 || index($2, v "-") == 1 { print $1 }' \
+  release=$(awk -v v="${ver}" 'index($2, v "+") == 1 { print $1 }' \
     <<<"${pkgs}" | sort -u)
   other=$(awk '{ print $1 }' <<<"${pkgs}" | sort -u |
     grep -vxF "${release}" | xargs)

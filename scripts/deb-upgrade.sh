@@ -24,6 +24,7 @@ bb_print_env
 # This test can be performed in four modes:
 # - 'server' -- only mariadb-server is installed (with whatever dependencies it pulls) and upgraded.
 # - 'all'    -- all provided packages are installed and upgraded, except for Columnstore
+#               and Foundry plugins
 # - 'deps'   -- only a limited set of main packages is installed and upgraded,
 #               to make sure upgrade does not require new dependencies
 # - 'columnstore' -- mariadb-server and mariadb-plugin-columnstore are installed
