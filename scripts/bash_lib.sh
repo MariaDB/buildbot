@@ -300,6 +300,59 @@ rpm_repoquery() {
   set -u
 }
 
+# Print the packages of the latest release (the newest MariaDB-server
+# version). Older releases are left out.
+get_release_rpm_package_names() {
+  local pkgs ver release other
+  # name-epoch:version-release.arch
+  # ID_LIKE may not exist
+  set +u
+  if [[ $ID_LIKE =~ ^suse* ]]; then
+    pkgs=$(zypper packages -r mariadb | grep "MariaDB" |
+      awk -F ' *[|] *' '{ print $3 "-0:" $4 }')
+  else
+    pkgs=$(repoquery --disablerepo='*' --enablerepo=mariadb -a -q)
+  fi
+  set -u
+  ver=$(sed -nE 's/^MariaDB-server-[0-9]+:([^-]+)-.*/\1/p' <<<"${pkgs}" |
+    sort -V | tail -n1)
+  if [[ -z "${ver}" ]]; then
+    bb_log_err "MariaDB-server not found in the repository"
+    return 1
+  fi
+  release=$(grep -F -e ":${ver}-" -e ":${ver}_" <<<"${pkgs}" | sed -E 's/-[0-9]+:.*//' | sort -u)
+  other=$(sed -nE 's/-[0-9]+:.*//p' <<<"${pkgs}" | sort -u |
+    grep -vxF "${release}" | xargs)
+  if [[ -n "${other}" ]]; then
+    bb_log_info "not from the ${ver} release: ${other}" >&2
+  fi
+  echo "${release}"
+}
+
+# Print the packages of the latest release in a Packages file (the newest
+# mariadb-server version). Older releases are left out.
+get_release_deb_package_names() {
+  local file=$1
+  local pkgs ver release other
+  # "name version", without epoch
+  pkgs=$(awk '/^Package:/ { p = $2 }
+    /^Version:/ { v = $2; sub(/^[0-9]+:/, "", v); print p, v }' "${file}")
+  ver=$(awk '$1 == "mariadb-server" { sub(/[+].*/, "", $2); print $2 }' \
+    <<<"${pkgs}" | sort -V | tail -n1)
+  if [[ -z "${ver}" ]]; then
+    bb_log_err "mariadb-server not found in ${file}"
+    return 1
+  fi
+  release=$(awk -v v="${ver}" 'index($2, v "+") == 1 || index($2, v "-") == 1 { print $1 }' \
+    <<<"${pkgs}" | sort -u)
+  other=$(awk '{ print $1 }' <<<"${pkgs}" | sort -u |
+    grep -vxF "${release}" | xargs)
+  if [[ -n "${other}" ]]; then
+    bb_log_info "not from the ${ver} release: ${other}" >&2
+  fi
+  echo "${release}"
+}
+
 wait_for_mariadb_upgrade() {
   res=1
   for i in {1..20}; do

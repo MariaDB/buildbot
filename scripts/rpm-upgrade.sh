@@ -40,10 +40,11 @@ rpm_setup_mariadb_mirror "$prev_major_version"
 # Define the list of packages to install/upgrade
 case $test_mode in
   all)
-    # retrieve full package list from repo
-    package_list=$(rpm_repoquery) ||
+    # retrieve the package list of the latest release from repo
+    package_list=$(get_release_rpm_package_names | grep -viE 'galera|columnstore') || {
       bb_log_err "unable to retrieve package list from repository"
-    package_list=$(echo "$package_list" | grep -viE 'galera|columnstore')
+      exit 1
+    }
     alternative_names_package_list=$package_list
     bb_log_warn "Due to MCOL-4120 and other issues, Columnstore upgrade will be tested separately"
     ;;
@@ -84,8 +85,10 @@ fi
 set -u
 
 # Install previous release
-echo "$alternative_names_package_list" | xargs sudo "$pkg_cmd" "$pkg_cmd_options" install ||
+echo "$alternative_names_package_list" | xargs sudo "$pkg_cmd" "$pkg_cmd_options" install || {
   bb_log_err "installation of a previous release failed, see the output above"
+  exit 1
+}
 #fi
 
 # Start the server, check that it is working and create some structures

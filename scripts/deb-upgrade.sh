@@ -60,14 +60,15 @@ case $test_mode in
       bb_log_warn "due to MCOL-4120 (Columnstore leaves the server shut down)"
       bb_log_warn "and other bugs Columnstore upgrade is tested separately"
     fi
-    package_list=$(grep "^Package:" Packages |
-      grep -vE 'galera|spider|columnstore' |
-      awk '{print $2}' | sort -u | xargs)
+    release_packages=$(get_release_deb_package_names Packages |
+      grep -vE 'galera|columnstore') || {
+      bb_log_err "unable to retrieve package list from the Packages file"
+      exit 1
+    }
+    package_list=$(echo "$release_packages" | grep -v spider | xargs)
     if grep -qi spider Packages; then
       bb_log_warn "due to MDEV-14622 Spider will be installed separately after the server"
-      spider_package_list=$(grep "^Package:" Packages |
-        grep 'spider' | awk '{print $2}' |
-        sort -u | xargs)
+      spider_package_list=$(echo "$release_packages" | grep spider | xargs)
     fi
     if grep -si tokudb Packages; then
       # For the sake of installing TokuDB, disable hugepages
