@@ -19,12 +19,6 @@
   total_jobs: 12
   os_type: redhat
 
-- name: bg-bbw5-x64
-  arch: amd64
-  total_jobs: 8
-  os_type: debian
-  max_builds: 1
-
 - name: sg-bbw1
   arch: amd64
   total_jobs: 20
