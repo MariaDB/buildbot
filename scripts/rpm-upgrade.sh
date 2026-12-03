@@ -12,6 +12,7 @@ set -e
 . ./bash_lib.sh
 
 trap 'collect_logs' EXIT
+rm -f "$UPGRADE_WARNINGS"
 
 # function to be able to run the script manually (see bash_lib.sh)
 manual_run_switch "$1"
@@ -26,6 +27,7 @@ bb_print_env
 # This test can be performed in four modes:
 # - 'server' -- only mariadb-server is installed (with whatever dependencies it pulls) and upgraded.
 # - 'all'    -- all provided packages are installed and upgraded, except for Columnstore
+#               and Foundry plugins
 # - 'deps'   -- only a limited set of main packages is installed and upgraded,
 #               to make sure upgrade does not require new dependencies
 # - 'columnstore' -- mariadb-server and mariadb-plugin-columnstore are installed
@@ -35,15 +37,24 @@ set -x
 
 rpm_pkg_makecache
 
+if [[ $test_mode == "all" ]]; then
+  # before the release repository takes MariaDB.repo
+  build_packages=$(get_build_rpm_package_names)
+fi
+
 rpm_setup_mariadb_mirror "$prev_major_version"
 
 # Define the list of packages to install/upgrade
 case $test_mode in
   all)
-    # retrieve full package list from repo
-    package_list=$(rpm_repoquery) ||
+    # retrieve the package list of the latest release from repo
+    package_list=$(get_release_rpm_package_names | grep -viE 'galera|columnstore') || {
       bb_log_err "unable to retrieve package list from repository"
-    package_list=$(echo "$package_list" | grep -viE 'galera|columnstore')
+      exit 1
+    }
+    # install only the release packages that the build has too
+    package_list=$(intersect_release_and_build "$build_packages" \
+      <<<"$package_list") || exit 1
     alternative_names_package_list=$package_list
     bb_log_warn "Due to MCOL-4120 and other issues, Columnstore upgrade will be tested separately"
     ;;
@@ -84,8 +95,10 @@ fi
 set -u
 
 # Install previous release
-echo "$alternative_names_package_list" | xargs sudo "$pkg_cmd" "$pkg_cmd_options" install ||
+echo "$alternative_names_package_list" | xargs sudo "$pkg_cmd" "$pkg_cmd_options" install || {
   bb_log_err "installation of a previous release failed, see the output above"
+  exit 1
+}
 #fi
 
 # Start the server, check that it is working and create some structures

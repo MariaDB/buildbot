@@ -41,6 +41,10 @@ err() {
 }
 
 WORKER_BASE_DIR="$(pwd -P)"
+# Exit code of a test that passed with warnings, WARNINGS in buildbot
+EXIT_WARNINGS=99
+# Warnings kept by upgrade_warn
+UPGRADE_WARNINGS="${WORKER_BASE_DIR}/upgrade-warnings"
 
 collect_logs() {
   local exit_code=$?
@@ -48,7 +52,7 @@ collect_logs() {
   # Do not let logging failures change outcome
   set +e
 
-  if (( exit_code != 0 )); then
+  if (( exit_code != 0 && exit_code != EXIT_WARNINGS )); then
     local systemd_log="${WORKER_BASE_DIR}/systemd.log"
     local pam_log="${WORKER_BASE_DIR}/pam.log"
     local selinux_log="${WORKER_BASE_DIR}/selinux.log"
@@ -298,6 +302,110 @@ rpm_repoquery() {
       cut -d ":" -f1 | sort -u | sed 's/-0//'
   fi
   set -u
+}
+
+# Print the packages of the latest release (the newest MariaDB-server
+# version). Older releases and Foundry plugins are left out.
+get_release_rpm_package_names() {
+  local pkgs ver release other
+  # name-epoch:version-release.arch
+  # ID_LIKE may not exist
+  set +u
+  if [[ $ID_LIKE =~ ^suse* ]]; then
+    pkgs=$(zypper packages -r mariadb | grep "MariaDB" |
+      awk -F ' *[|] *' '{ print $3 "-0:" $4 }')
+  else
+    pkgs=$(repoquery --disablerepo='*' --enablerepo=mariadb -a -q)
+  fi
+  set -u
+  ver=$(sed -nE 's/^MariaDB-server-[0-9]+:([^-]+)-.*/\1/p' <<<"${pkgs}" |
+    sort -V | tail -n1)
+  if [[ -z "${ver}" ]]; then
+    bb_log_err "MariaDB-server not found in the repository"
+    return 1
+  fi
+  release=$(grep -F ":${ver}-" <<<"${pkgs}" | sed -E 's/-[0-9]+:.*//' | sort -u)
+  other=$(sed -nE 's/-[0-9]+:.*//p' <<<"${pkgs}" | sort -u |
+    grep -vxF "${release}" | xargs)
+  if [[ -n "${other}" ]]; then
+    bb_log_info "not from the ${ver} release: ${other}" >&2
+  fi
+  echo "${release}"
+}
+
+# Print the packages of the latest release in a Packages file (the newest
+# mariadb-server version). Older releases and Foundry plugins are left out.
+get_release_deb_package_names() {
+  local file=$1
+  local pkgs ver release other
+  # "name version", without epoch
+  pkgs=$(awk '/^Package:/ { p = $2 }
+    /^Version:/ { v = $2; sub(/^[0-9]+:/, "", v); print p, v }' "${file}")
+  ver=$(awk '$1 == "mariadb-server" { sub(/[+].*/, "", $2); print $2 }' \
+    <<<"${pkgs}" | sort -V | tail -n1)
+  if [[ -z "${ver}" ]]; then
+    bb_log_err "mariadb-server not found in ${file}"
+    return 1
+  fi
+  release=$(awk -v v="${ver}" 'index($2, v "+") == 1 { print $1 }' \
+    <<<"${pkgs}" | sort -u)
+  other=$(awk '{ print $1 }' <<<"${pkgs}" | sort -u |
+    grep -vxF "${release}" | xargs)
+  if [[ -n "${other}" ]]; then
+    bb_log_info "not from the ${ver} release: ${other}" >&2
+  fi
+  echo "${release}"
+}
+
+# Print the package names of the build. Its repository is in MariaDB.repo
+# only for this query, before the release repository is set up.
+get_build_rpm_package_names() {
+  {
+    rpm_setup_bb_artifacts_mirror
+    rpm_pkg_makecache
+  } >&2
+  rpm_repoquery | awk '{ print $1 }' | sort -u
+  sudo rm -f "$(rpm_repo_dir)/MariaDB.repo"
+}
+
+# Print the package names of the build, from its Packages file.
+get_build_deb_package_names() {
+  local url="${artifactsURL}/${tarbuildnum}/${parentbuildername}/debs/Packages"
+  wget -qO- "${url}" | awk '/^Package:/ { print $2 }' | sort -u
+}
+
+# Log a warning, kept for exit_on_upgrade_warnings.
+upgrade_warn() {
+  bb_log_warn "$*" >&2
+  echo "$*" >>"${UPGRADE_WARNINGS}"
+}
+
+# Print the release packages (stdin) that the build has too, and warn about
+# the others.
+intersect_release_and_build() {
+  local build_packages=$1
+  local name
+  if [[ -z "${build_packages}" ]]; then
+    bb_log_err "no packages found in the build"
+    return 1
+  fi
+  while read -r name; do
+    [[ -n "${name}" ]] || continue
+    if grep -qxF "${name}" <<<"${build_packages}"; then
+      echo "${name}"
+    else
+      upgrade_warn "${name}: in the release, not in the build"
+    fi
+  done
+}
+
+# Exit with EXIT_WARNINGS if upgrade_warn was called.
+exit_on_upgrade_warnings() {
+  if [[ -s "${UPGRADE_WARNINGS}" ]]; then
+    bb_log_warn "the upgrade test passed, with warnings:"
+    cat "${UPGRADE_WARNINGS}"
+    exit "${EXIT_WARNINGS}"
+  fi
 }
 
 wait_for_mariadb_upgrade() {
@@ -839,6 +947,9 @@ check_upgraded_versions() {
   fi
   if [ -n "$errors" ]; then
     bb_log_err "Problems were found with:$errors see above output for details"
+  fi
+  if ((res == 0)); then
+    exit_on_upgrade_warnings
   fi
   exit $res
 }
