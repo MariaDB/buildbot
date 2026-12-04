@@ -36,7 +36,7 @@ from configuration.steps.commands.foundry import (
     SavePluginPackages,
 )
 from configuration.steps.remote import PropFromShellStep, ShellStep
-from git_auth import git_auth_config_env, git_auth_env_vars
+from git_auth import git_auth_config_parameters_env, git_auth_env_vars
 
 
 # The server source is chosen per build: the dispatcher sets tarbuildnum for
@@ -97,12 +97,12 @@ def _build_plugins_step(config: DockerConfig, command: BuildPlugins):
         ShellStep(
             command=command,
             # Plugins clone with ExternalProject, and GitHub sometimes answers
-            # anonymous clones with a 401. git started by cmake inherits these;
-            # see git_auth.py. Needs git >= 2.31 (not CentOS 7).
+            # anonymous clones with a 401. git started by cmake inherits this,
+            # and so do nested submodules; see git_auth.py.
             env_vars=MARIADB_VERSION_ENV_VARS
             + PLUGINS_ENV_VARS
             + STATUS_ENV_VARS
-            + list(git_auth_config_env().items()),
+            + list(git_auth_config_parameters_env().items()),
             secret_env_vars=git_auth_env_vars(),
             options=BEST_EFFORT_OPTIONS,
             step_class=BuildPluginsShellCommand,
