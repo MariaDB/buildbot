@@ -15,6 +15,7 @@ from git_auth import (
     git_auth_argv,
     git_auth_config,
     git_auth_config_env,
+    git_auth_config_parameters_env,
     git_auth_env_vars,
 )
 
@@ -206,6 +207,16 @@ class TestCredentialHelperBehaviour(unittest.TestCase):
             git_auth_argv(),
         )
         self.assertNotIn("password=", out)
+        self.assertNotIn("LEAK", out)
+
+    def test_parameters_env_form_is_equivalent(self):
+        out = self._fill(
+            "github.com",
+            {GITHUB_TOKEN_ENV_VAR: "DUMMY-PAT", **git_auth_config_parameters_env()},
+            [],
+        )
+        self.assertIn("username=x-access-token", out)
+        self.assertIn("password=DUMMY-PAT", out)
         self.assertNotIn("LEAK", out)
 
     @unittest.skipIf(

@@ -137,17 +137,36 @@ def git_auth_args() -> str:
     )
 
 
-def git_auth_config_env() -> dict:
-    """:func:`git_auth_args` as ``GIT_CONFIG_*`` env vars, to be merged into a
+def git_auth_config_parameters_env() -> dict:
+    """:func:`git_auth_args` as ``GIT_CONFIG_PARAMETERS``, to be merged into a
     step's ``env`` alongside :func:`git_auth_env`.
 
-    For call sites where splicing ``-c`` into the command line is impractical:
-    the Windows workers wrap git in ``dojob "..."``, where quoting is fragile.
+    Use it when we don't write the git command ourselves, so there is nowhere
+    to put ``-c``: git started by another tool, such as cmake's
+    ExternalProject (Foundry plugin builds).
+
+    This is the variable ``-c`` sets, so every git version reads it, and git
+    passes it to submodule clones at every depth. Prefer it over
+    :func:`git_auth_config_env` whenever the clone may have nested submodules.
+    """
+    # Single quotes are safe for the reason given in git_auth_args().
+    value = " ".join(f"'{key}={value}'" for key, value in _GIT_CONFIG)
+    return {"GIT_CONFIG_PARAMETERS": value}
+
+
+def git_auth_config_env() -> dict:
+    """:func:`git_auth_args` as ``GIT_CONFIG_COUNT``/``KEY_n``/``VALUE_n`` env
+    vars, to be merged into a step's ``env`` alongside :func:`git_auth_env`.
+
+    Used only by the Windows workers, which wrap git in ``dojob "..."``, where
+    quoting ``-c`` is fragile. Elsewhere use :func:`git_auth_args`, or
+    :func:`git_auth_config_parameters_env` when another tool starts git.
 
     Needs git >= 2.31 -- fine for Git for Windows, but not for many of our
-    Linux images (bb-master ships 2.30, RHEL 7 ships 1.8), hence
-    :func:`git_auth_args` everywhere else. Older git ignores these variables,
-    so the failure mode is a visible 401, not a silently unauthenticated build.
+    Linux images (bb-master ships 2.30, RHEL 7 ships 1.8). Older git ignores
+    these variables, so the failure mode is a visible 401, not a silently
+    unauthenticated build. Git 2.34 (Ubuntu 22.04) also drops them for nested
+    submodule clones; newer git (2.39 on Debian 12 and up) keeps them.
     """
     env = {"GIT_CONFIG_COUNT": str(len(_GIT_CONFIG))}
     for i, (key, value) in enumerate(_GIT_CONFIG):
